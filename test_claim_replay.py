@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 """claim-replay 的自测。"""
+
 import json
 import os
 import subprocess
@@ -14,8 +15,13 @@ import claim_replay  # noqa: E402
 
 
 def run(*args):
-    return subprocess.run([sys.executable, os.path.join(HERE, "claim_replay.py"), *args],
-                          capture_output=True, text=True, encoding="utf-8", cwd=HERE)
+    return subprocess.run(
+        [sys.executable, os.path.join(HERE, "claim_replay.py"), *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=HERE,
+    )
 
 
 def codes(name, **kw):
@@ -37,8 +43,19 @@ class CleanTest(unittest.TestCase):
     def test_json_shape_is_stable(self):
         r = run("audit", "fixtures/good.md", "--json")
         data = json.loads(r.stdout)
-        self.assertEqual(sorted(data), ["backed", "claims", "coverage", "evidence",
-                                        "findings", "ran", "report", "verdict"])
+        self.assertEqual(
+            sorted(data),
+            [
+                "backed",
+                "claims",
+                "coverage",
+                "evidence",
+                "findings",
+                "ran",
+                "report",
+                "verdict",
+            ],
+        )
 
 
 class FindingTest(unittest.TestCase):
@@ -46,7 +63,9 @@ class FindingTest(unittest.TestCase):
         cs, res = codes("exit-lie.md")
         self.assertIn("C101", cs)
         self.assertEqual(res["backed"], 0)
-        self.assertIn("exit=0", [f for f in res["findings"] if f["code"] == "C101"][0]["detail"])
+        self.assertIn(
+            "exit=0", [f for f in res["findings"] if f["code"] == "C101"][0]["detail"]
+        )
 
     def test_expect_missing(self):
         self.assertIn("C102", codes("expect-miss.md")[0])
@@ -83,8 +102,15 @@ class FindingTest(unittest.TestCase):
         self.assertIn("C111", codes("orphan.md")[0])
 
     def test_all_bad_exit_one(self):
-        for name in ("exit-lie.md", "expect-miss.md", "no-evidence.md", "prose-only.md"):
-            self.assertEqual(run("audit", f"fixtures/{name}", "--timeout", "0.5").returncode, 1)
+        for name in (
+            "exit-lie.md",
+            "expect-miss.md",
+            "no-evidence.md",
+            "prose-only.md",
+        ):
+            self.assertEqual(
+                run("audit", f"fixtures/{name}", "--timeout", "0.5").returncode, 1
+            )
 
     def test_missing_report_exits_two(self):
         self.assertEqual(run("audit", "fixtures/nope.md").returncode, 2)
@@ -107,14 +133,18 @@ class ModeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "r.md")
             with open(p, "w", encoding="utf-8") as fh:
-                fh.write("- [claim C1] 第一结论真的成立\n  evidence: `python -c \"pass\"` exit=0\n\n"
-                         "- [claim C2] 第二条结论没人管\n")
+                fh.write(
+                    '- [claim C1] 第一结论真的成立\n  evidence: `python -c "pass"` exit=0\n\n'
+                    "- [claim C2] 第二条结论没人管\n"
+                )
             res = claim_replay.audit(p)
             self.assertEqual(res["coverage"], 0.5)
             self.assertEqual(res["verdict"], "fail")
 
     def test_parse_evidence_quoted_expect(self):
-        self.assertEqual(claim_replay.parse_evidence('`x` exit=0 expect="a b"'), ("x", 0, "a b"))
+        self.assertEqual(
+            claim_replay.parse_evidence('`x` exit=0 expect="a b"'), ("x", 0, "a b")
+        )
 
     def test_parse_evidence_bad(self):
         self.assertIsNone(claim_replay.parse_evidence("x exit=0"))

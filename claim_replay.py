@@ -8,6 +8,7 @@
     python claim_replay.py audit report.md          # 真跑，退出码 0/1/2
     python claim_replay.py audit report.md --no-run # 只查格式，不执行
 """
+
 import argparse
 import json
 import os
@@ -42,8 +43,12 @@ def parse(text):
     for no, raw in enumerate(text.splitlines(), 1):
         line = raw.rstrip()
         if line.startswith("##"):
-            section = {"title": line.lstrip("# ").strip(), "line": no,
-                       "prose": 0, "claims": 0}
+            section = {
+                "title": line.lstrip("# ").strip(),
+                "line": no,
+                "prose": 0,
+                "claims": 0,
+            }
             sections.append(section)
             cur = None
             continue
@@ -51,8 +56,13 @@ def parse(text):
             continue
         m = CLAIM_RX.match(line)
         if m:
-            cur = {"id": m.group(1), "text": m.group(2).strip(), "line": no,
-                   "evidence": [], "artifacts": []}
+            cur = {
+                "id": m.group(1),
+                "text": m.group(2).strip(),
+                "line": no,
+                "evidence": [],
+                "artifacts": [],
+            }
             claims.append(cur)
             if section:
                 section["claims"] += 1
@@ -78,7 +88,7 @@ def parse_evidence(body):
     if not cmd:
         return None
     # 按 span 切掉命令本身，别用 str.replace：命令叫 x 时会把 exit 里的 x 一起换掉
-    rest = body[:cmd.start()] + " " + body[cmd.end():]
+    rest = body[: cmd.start()] + " " + body[cmd.end() :]
     ex = EXIT_RX.search(rest)
     if not ex:
         return None
@@ -108,7 +118,11 @@ def audit(report, run=True, timeout=20, allow=None, cwd=None):
     for c in claims:
         ids[c["id"]] = ids.get(c["id"], 0) + 1
         if len(c["text"]) < THIN:
-            add("C106", f"claim {c['id']} @{c['line']}", f"结论太短({len(c['text'])}字符)")
+            add(
+                "C106",
+                f"claim {c['id']} @{c['line']}",
+                f"结论太短({len(c['text'])}字符)",
+            )
     for cid, n in ids.items():
         if n > 1:
             add("C109", f"claim {cid}", f"id 重复 {n} 次")
@@ -120,11 +134,19 @@ def audit(report, run=True, timeout=20, allow=None, cwd=None):
 
     for c in claims:
         if not c["evidence"]:
-            add("C103", f"claim {c['id']} @{c['line']}", "没有 evidence 行，结论没人认领")
+            add(
+                "C103",
+                f"claim {c['id']} @{c['line']}",
+                "没有 evidence 行，结论没人认领",
+            )
 
     for s in sections:
         if s["claims"] == 0 and s["prose"] >= 3:
-            add("C105", f"##{s['title']} @{s['line']}", f"{s['prose']} 行散文，0 条 claim")
+            add(
+                "C105",
+                f"##{s['title']} @{s['line']}",
+                f"{s['prose']} 行散文，0 条 claim",
+            )
 
     total = backed = 0
     for c in claims:
@@ -137,7 +159,11 @@ def audit(report, run=True, timeout=20, allow=None, cwd=None):
             total += 1
             parsed = parse_evidence(ev["body"])
             if not parsed:
-                add("C110", f"claim {c['id']} @{ev['line']}", "evidence 行缺反引号命令或 exit=N")
+                add(
+                    "C110",
+                    f"claim {c['id']} @{ev['line']}",
+                    "evidence 行缺反引号命令或 exit=N",
+                )
                 ok_all = False
                 continue
             cmd, declared, expect = parsed
@@ -149,17 +175,27 @@ def audit(report, run=True, timeout=20, allow=None, cwd=None):
             if not run:
                 continue
             try:
-                r = subprocess.run(cmd, shell=True, cwd=base, capture_output=True,
-                                   text=True, encoding="utf-8", errors="replace",
-                                   timeout=timeout)
+                r = subprocess.run(
+                    cmd,
+                    shell=True,
+                    cwd=base,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                )
             except subprocess.TimeoutExpired:
                 add("C107", f"claim {c['id']} @{ev['line']}", f"超时 {timeout}s: {cmd}")
                 ok_all = False
                 continue
             out = (r.stdout or "") + (r.stderr or "")
             if r.returncode != declared:
-                add("C101", f"claim {c['id']} @{ev['line']}",
-                    f"声明 exit={declared}，实际 exit={r.returncode}: {cmd}")
+                add(
+                    "C101",
+                    f"claim {c['id']} @{ev['line']}",
+                    f"声明 exit={declared}，实际 exit={r.returncode}: {cmd}",
+                )
                 ok_all = False
             if expect is not None and expect not in out:
                 add("C102", f"claim {c['id']} @{ev['line']}", f"输出里没有 {expect!r}")
@@ -168,9 +204,16 @@ def audit(report, run=True, timeout=20, allow=None, cwd=None):
             backed += 1
 
     coverage = round(backed / len(claims), 3) if claims else 0.0
-    return {"report": report, "claims": len(claims), "evidence": total,
-            "backed": backed, "coverage": coverage, "ran": run,
-            "verdict": "pass" if not findings else "fail", "findings": findings}
+    return {
+        "report": report,
+        "claims": len(claims),
+        "evidence": total,
+        "backed": backed,
+        "coverage": coverage,
+        "ran": run,
+        "verdict": "pass" if not findings else "fail",
+        "findings": findings,
+    }
 
 
 def main(argv=None):
@@ -196,9 +239,11 @@ def main(argv=None):
     else:
         for f in res["findings"]:
             print(f"{f['code']} {f['where']}: {f['detail']}")
-        print(f"{res['verdict']} claim={res['claims']} evidence={res['evidence']} "
-              f"backed={res['backed']} coverage={res['coverage']}"
-              + ("" if res["ran"] else " (未执行)"))
+        print(
+            f"{res['verdict']} claim={res['claims']} evidence={res['evidence']} "
+            f"backed={res['backed']} coverage={res['coverage']}"
+            + ("" if res["ran"] else " (未执行)")
+        )
     return 0 if res["verdict"] == "pass" else 1
 
 
